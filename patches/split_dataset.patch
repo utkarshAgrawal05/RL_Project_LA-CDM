@@ -1,0 +1,60 @@
+--- a/scripts/split_dataset.py
++++ b/scripts/split_dataset.py
+@@ -1,6 +1,7 @@
+ """Split MIMIC-IV-Ext-CDM pickle files into stratified train/val/test CSVs.
+ 
+-Loads the four per-condition pickle files from MIMIC-IV-Ext-CDM, assigns
++Ported from the official LA-CDM repository (dharouni/LA-CDM). Loads the four
++per-condition pickle files produced by ``convert_physionet.py``, assigns
+ diagnosis labels, merges into a single DataFrame, and produces an 80/10/10
+ stratified split with a fixed random seed for reproducibility.
+ """
+@@ -21,12 +22,11 @@
+ 
+     Args:
+         data_dir: Directory containing ``<condition>_hadm_info_first_diag.pkl``
+-            files from the MIMIC-IV-Ext-CDM download.
++            files (produced by ``convert_physionet.py``).
+         output_dir: Directory to write ``train.csv``, ``val.csv``, ``test.csv``.
+     """
+     output_dir.mkdir(parents=True, exist_ok=True)
+ 
+-    # Load and label each condition
+     dfs = []
+     for condition in CONDITIONS:
+         pkl_path = data_dir / f"{condition}_hadm_info_first_diag.pkl"
+@@ -39,13 +39,11 @@
+         dfs.append(df)
+         print(f"  {condition}: {len(df)} patients")
+ 
+-    # Concatenate and set Patient ID from the dict keys (hadm_ids)
+     df_all = pd.concat(dfs)
+     df_all.reset_index(inplace=True)
+     df_all.rename(columns={"index": "Patient ID"}, inplace=True)
+     print(f"Total patients: {len(df_all)}")
+ 
+-    # Stratified split: 80% train, 10% val, 10% test
+     train_df, remaining_df = train_test_split(
+         df_all, test_size=0.2, stratify=df_all["Label"], random_state=RANDOM_STATE
+     )
+@@ -61,17 +59,9 @@
+ 
+ 
+ def main() -> None:
+-    parser = argparse.ArgumentParser(
+-        description="Split MIMIC-IV-Ext-CDM into stratified train/val/test CSVs."
+-    )
+-    parser.add_argument(
+-        "--data_dir", type=str, required=True,
+-        help="Path to MIMIC-IV-Ext-CDM directory containing pickle files.",
+-    )
+-    parser.add_argument(
+-        "--output_dir", type=str, default="data",
+-        help="Output directory for CSV splits (default: data/).",
+-    )
++    parser = argparse.ArgumentParser(description="Split MIMIC-IV-Ext-CDM into stratified train/val/test CSVs.")
++    parser.add_argument("--data_dir", type=str, required=True, help="Directory containing the condition pickle files.")
++    parser.add_argument("--output_dir", type=str, default="data", help="Output directory for CSV splits (default: data/).")
+     args = parser.parse_args()
+     split_dataset(Path(args.data_dir), Path(args.output_dir))
+ 

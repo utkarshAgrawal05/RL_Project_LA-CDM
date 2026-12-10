@@ -1,0 +1,20 @@
+--- a/src/environment/environment.py
++++ b/src/environment/environment.py
+@@ -19,6 +19,9 @@
+     ece_calc_triplets: list[tuple] = field(default_factory=list)
+     ha_hypotheses_lists: list[list[str]] = field(default_factory=list)
+     ha_confidences_lists: list[list[float | None]] = field(default_factory=list)
++    # B200 port: the exact token ids of each trajectory's first decision-agent prompt (with the first hypothesis
++    # filled in), so the policy-gradient forward pass conditions on the context the rollout was sampled from.
++    initial_prompt_ids: list[list[int]] = field(default_factory=list)
+ 
+ class Trajectory:
+     """State of a single patient episode through the environment.
+@@ -292,6 +295,7 @@
+             ece_calc_triplets=ece_calc_triplets,
+             ha_hypotheses_lists=ha_hypotheses_lists,
+             ha_confidences_lists=ha_confidences_lists,
++            initial_prompt_ids=[list(trajectory.initial_prompt_token_ids) for trajectory in trajectories],
+         )
+         
+ 

@@ -1,0 +1,151 @@
+--- a/scripts/create_data_with_summaries.py
++++ b/scripts/create_data_with_summaries.py
+@@ -1,19 +1,24 @@
+ """Summarize patient histories using an LLM.
+ 
+-Reads a MIMIC-CDM CSV with a ``Patient History`` column, generates concise
+-summaries using the specified model, and writes the result with a new
++Adapted from the official LA-CDM repository (dharouni/LA-CDM). Reads a
++MIMIC-CDM CSV with a ``Patient History`` column, generates concise summaries
++using the specified model, and writes the result with a new
+ ``Patient History Summary`` column.
+ 
+-Requires a GPU.
++The official script generates summaries one at a time via
++``transformers`` + a 4-bit ``bitsandbytes`` model. With ~2,400 patients and a
++7B model that is prohibitively slow on a single GPU, so this version batches
++generation through vLLM instead (same prompt, same sampling parameters:
++temperature=1.0, top_p=1.0, max_new_tokens) -- a throughput optimization of a
++data-prep utility, not a change to the trained method itself. Requires a GPU.
+ """
+ 
+ import argparse
+ from pathlib import Path
+ 
+ import pandas as pd
+-import torch
+-from tqdm import tqdm
+-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
++from transformers import AutoTokenizer
++from vllm import LLM, SamplingParams
+ 
+ SYSTEM_PROMPT = (
+     "You are a medical expert. Summarize the following passage with respect to "
+@@ -27,28 +32,21 @@
+ )
+ 
+ 
+-def load_summarizer(model_name: str):
+-    """Load a 4-bit quantized model and tokenizer for summarization."""
+-    bnb_config = BitsAndBytesConfig(
+-        load_in_4bit=True,
+-        bnb_4bit_quant_type="nf4",
+-        bnb_4bit_compute_dtype=torch.bfloat16,
+-        bnb_4bit_use_double_quant=True,
+-    )
++def load_summarizer(model_name: str, gpu_memory_utilization: float = 0.85, max_model_len: int = 4096):
++    """Load a vLLM engine and tokenizer for batched summarization.
+ 
++    ``max_model_len`` is capped well below the model's native context window:
++    patient histories + the summarization system prompt + completion comfortably
++    fit in 4096 tokens, and the model's full 32768-token window would reserve far
++    more KV cache than this single-GPU box can spare for a one-off prep step.
++    """
+     print(f"Loading model: {model_name}")
+     tokenizer = AutoTokenizer.from_pretrained(model_name)
+-    model = AutoModelForCausalLM.from_pretrained(
+-        model_name,
+-        quantization_config=bnb_config,
+-        device_map="auto",
+-    )
+-    model.eval()
+-
+-    if tokenizer.pad_token is None:
+-        tokenizer.pad_token = tokenizer.eos_token
+-
+-    return model, tokenizer
++    # B200 (sm_100) with vLLM 0.26: the Triton attention backend is the one that works on this node; seed fixed for
++    # reproducible summaries (sampling itself stays as in the official script: temperature 1.0, top_p 1.0).
++    llm = LLM(model=model_name, dtype="bfloat16", gpu_memory_utilization=gpu_memory_utilization, max_model_len=max_model_len,
++              attention_backend="TRITON_ATTN", seed=269)
++    return llm, tokenizer
+ 
+ 
+ def summarize_histories(
+@@ -67,7 +65,7 @@
+         model_name: HuggingFace model name or local path (used only if
+             ``model``/``tokenizer`` are not provided).
+         max_new_tokens: Maximum tokens to generate per summary.
+-        model: Optional pre-loaded model to reuse across calls.
++        model: Optional pre-loaded vLLM ``LLM`` instance to reuse across calls.
+         tokenizer: Optional pre-loaded tokenizer to reuse across calls.
+     """
+     if model is None or tokenizer is None:
+@@ -76,29 +74,17 @@
+     df = pd.read_csv(input_file)
+     print(f"Summarizing {len(df)} patient histories from {input_file}")
+ 
+-    summaries = []
+-    for _, row in tqdm(df.iterrows(), total=len(df)):
++    prompts = []
++    for _, row in df.iterrows():
+         messages = [
+             {"role": "system", "content": SYSTEM_PROMPT},
+             {"role": "user", "content": row["Patient History"]},
+         ]
+-        input_ids = tokenizer.apply_chat_template(
+-            messages, return_tensors="pt", add_generation_prompt=True
+-        ).to(model.device)
+-
+-        with torch.no_grad():
+-            outputs = model.generate(
+-                input_ids,
+-                max_new_tokens=max_new_tokens,
+-                do_sample=True,
+-                temperature=1.0,
+-                top_p=1.0,
+-                pad_token_id=tokenizer.pad_token_id,
+-            )
+-        response = tokenizer.decode(
+-            outputs[0, input_ids.shape[-1]:], skip_special_tokens=True
+-        )
+-        summaries.append(response)
++        prompts.append(tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True))
++
++    sampling_params = SamplingParams(temperature=1.0, top_p=1.0, max_tokens=max_new_tokens)
++    outputs = model.generate(prompts, sampling_params=sampling_params)
++    summaries = [output.outputs[0].text for output in outputs]
+ 
+     df["Patient History Summary"] = summaries
+     df.to_csv(output_file, index=False)
+@@ -106,25 +92,11 @@
+ 
+ 
+ def main() -> None:
+-    parser = argparse.ArgumentParser(
+-        description="Add patient history summaries to a MIMIC-CDM CSV."
+-    )
+-    parser.add_argument(
+-        "--model", type=str, required=True,
+-        help="HuggingFace model name or local path (e.g. Qwen/Qwen2.5-7B-Instruct).",
+-    )
+-    parser.add_argument(
+-        "--input_file", type=str, required=True,
+-        help="Input CSV with a Patient History column.",
+-    )
+-    parser.add_argument(
+-        "--output_file", type=str, default=None,
+-        help="Output CSV path (default: overwrite input file).",
+-    )
+-    parser.add_argument(
+-        "--max_new_tokens", type=int, default=512,
+-        help="Maximum tokens per summary (default: 512).",
+-    )
++    parser = argparse.ArgumentParser(description="Add patient history summaries to a MIMIC-CDM CSV.")
++    parser.add_argument("--model", type=str, required=True, help="HuggingFace model name or local path (e.g. Qwen/Qwen2.5-7B-Instruct).")
++    parser.add_argument("--input_file", type=str, required=True, help="Input CSV with a Patient History column.")
++    parser.add_argument("--output_file", type=str, default=None, help="Output CSV path (default: overwrite input file).")
++    parser.add_argument("--max_new_tokens", type=int, default=512, help="Maximum tokens per summary (default: 512).")
+     args = parser.parse_args()
+ 
+     output_file = Path(args.output_file) if args.output_file else Path(args.input_file)

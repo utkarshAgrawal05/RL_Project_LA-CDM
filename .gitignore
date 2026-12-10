@@ -1,0 +1,9 @@
+# upstream checkout built by setup.sh
+LA-CDM/
+# restricted data and everything derived from it
+data/
+runs/
+results/
+logs/
+__pycache__/
+*.pyc

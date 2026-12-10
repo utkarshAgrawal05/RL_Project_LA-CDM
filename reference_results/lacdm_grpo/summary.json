@@ -1,0 +1,51 @@
+{
+ "name": "lacdm_grpo",
+ "adapter": "runs/lacdm_grpo/step-2000",
+ "split": "test",
+ "n_patients": 240,
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "temperature": 1.0,
+ "samples_per_patient": 1,
+ "mean": {
+  "all/recall_appendicitis": 0.9375,
+  "all/recall_cholecystitis": 0.8092307692307692,
+  "all/recall_diverticulitis": 0.8320000000000001,
+  "all/recall_pancreatitis": 0.7592592592592593,
+  "mean_class_acc": 0.8344975071225071,
+  "all/micro_f1": 0.8660793715296018,
+  "all/macro_f1": 0.8389210849724785,
+  "avg_diagnostic_cost": 1232.8725,
+  "avg_num_tests": 1.2133333333333334,
+  "hypothesis_accuracy": 0.7983057580618038,
+  "ece": 0.05814998581746256,
+  "invalid_fraction": 0.03333333333333333,
+  "none_fraction": 0.03333333333333333,
+  "ignore/mean_class_acc": 0.8724855224762547,
+  "ignore/micro_f1": 0.880998191891179,
+  "ignore/macro_f1": 0.8569418319392229
+ },
+ "sd": {
+  "all/recall_appendicitis": 0.018042195912175787,
+  "all/recall_cholecystitis": 0.027947541730130702,
+  "all/recall_diverticulitis": 0.04381780460041327,
+  "all/recall_pancreatitis": 0.05071505162084868,
+  "mean_class_acc": 0.015212644394041838,
+  "all/micro_f1": 0.015479431001489567,
+  "all/macro_f1": 0.012755082807996802,
+  "avg_diagnostic_cost": 40.36677253203154,
+  "avg_num_tests": 0.03800584750330465,
+  "hypothesis_accuracy": 0.010595706885457665,
+  "ece": 0.006419313733871975,
+  "invalid_fraction": 0.005103103630798287,
+  "none_fraction": 0.005103103630798287,
+  "ignore/mean_class_acc": 0.015044209453511195,
+  "ignore/micro_f1": 0.014201556869186617,
+  "ignore/macro_f1": 0.013292628543680142
+ }
+}
