@@ -164,24 +164,6 @@ our own files and patches.
 
 ## Setup
 
-Hardware:
-- Training: one GPU with about 95 GB of free memory. Training runs vLLM and the trainer on the same GPU; we used
-  NVIDIA B200 and H200.
-- Data preparation (Mixtral-8x7B summaries): about 100 GB of GPU memory.
-
-Software: Python 3.12, CUDA 12.x.
-
-```bash
-git clone https://github.com/utkarshAgrawal05/RL_Project_LA-CDM.git
-cd RL_Project_LA-CDM
-pip install -r requirements.txt   # see the note in requirements.txt about the vLLM CUDA 12.9 wheel
-bash setup.sh                     # creates ./LA-CDM (upstream + patches + our files) and data/ runs/ results/ logs/
-```
-
-Models are downloaded from Hugging Face on first use: `Qwen/Qwen2.5-7B-Instruct`, and
-`mistralai/Mixtral-8x7B-Instruct-v0.1` for data preparation only. To use local copies, set `LACDM_MODEL` and
-`SUMMARY_MODEL`, either in [env.sh](env.sh) or in your shell.
-
 ## Data
 
 MIMIC-IV-Ext-CDM v1.1 is credentialed-access data on PhysioNet and is **not** included here. After obtaining access,
